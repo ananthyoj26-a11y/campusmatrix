@@ -1,0 +1,1052 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// CORE ENUMS
+// ============================================
+
+enum UserRole {
+  STUDENT
+  FACULTY
+  PLACEMENT_OFFICER
+  CLUB_ADMIN
+  ALUMNI
+  RECRUITER
+  ADMIN
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  REJECTED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  OFFER_RECEIVED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+}
+
+enum InterviewType {
+  HR
+  TECHNICAL
+  CODING
+  BEHAVIORAL
+  GROUP_DISCUSSION
+  CASE_STUDY
+  MOCK
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum EventType {
+  WORKSHOP
+  SEMINAR
+  HACKATHON
+  PLACEMENT_DRIVE
+  TECHNICAL_TALK
+  NETWORKING
+  COMPETITION
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum CertificationStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum PostingType {
+  QUESTION
+  ARTICLE
+  RESOURCE
+  DISCUSSION
+}
+
+enum VoteType {
+  UPVOTE
+  DOWNVOTE
+}
+
+// ============================================
+// AUTHENTICATION & USER MANAGEMENT
+// ============================================
+
+model User {
+  id                    String                @id @default(cuid())
+  uid                   String                @unique // Firebase UID
+  email                 String                @unique
+  firstName             String
+  lastName              String
+  phone                 String?
+  avatar                String?
+  bio                   String?
+  role                  UserRole              @default(STUDENT)
+  isVerified            Boolean               @default(false)
+  isActive              Boolean               @default(true)
+  emailVerifiedAt       DateTime?
+  lastLogin             DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  student               Student?
+  faculty               Faculty?
+  placementOfficer      PlacementOfficer?
+  clubAdmin             ClubAdmin?
+  alumni                Alumni?
+  recruiter             Recruiter?
+  notifications         Notification[]
+  aiConversations       AIConversation[]
+  resumeVersions        ResumeVersion[]
+  applications          JobApplication[]
+  courseEnrollments     CourseEnrollment[]
+  skillProgression      SkillProgression[]
+  codingProblems        CodingProblemAttempt[]
+  forumPostings         ForumPosting[]
+  postingComments       PostingComment[]
+  eventRegistrations    EventRegistration[]
+  clubMemberships       ClubMembership[]
+  interviewSchedules    InterviewSchedule[]
+
+  @@index([email])
+  @@index([role])
+  @@index([createdAt])
+}
+
+// ============================================
+// STUDENT PROFILE & ACADEMIC
+// ============================================
+
+model Student {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  registrationNumber    String?               @unique
+  rollNumber            String?               @unique
+  branch                String?
+  semester              Int?
+  cgpa                  Float                 @default(0)
+  backlogs              Int                   @default(0)
+  isPlaced              Boolean               @default(false)
+  placedCompany         String?
+  placedPackage         Float?
+  joinDate              DateTime?
+  
+  // Skills & Achievements
+  totalCodingProblems   Int                   @default(0)
+  solvedCodingProblems  Int                   @default(0)
+  codingStreak          Int                   @default(0)
+  certifications        Int                   @default(0)
+  internships           Int                   @default(0)
+  
+  // Career Readiness
+  resumeScore           Float                 @default(0)
+  careerScore           Float                 @default(0)
+  readinessPercentage   Float                 @default(0)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  attendance            Attendance[]
+  gpaHistory            GpaHistory[]
+  assignments           StudentAssignment[]
+
+  @@index([userId])
+  @@index([branch])
+  @@index([isPlaced])
+}
+
+model GpaHistory {
+  id                    String                @id @default(cuid())
+  studentId             String
+  student               Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  semester              Int
+  gpa                   Float
+  year                  Int
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@unique([studentId, semester, year])
+  @@index([studentId])
+}
+
+model Attendance {
+  id                    String                @id @default(cuid())
+  studentId             String
+  student               Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  courseId              String
+  course                Course                @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  present               Int                   @default(0)
+  absent                Int                   @default(0)
+  percentage            Float                 @default(0)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
+}
+
+// ============================================
+// ACADEMIC: COURSES & ASSIGNMENTS
+// ============================================
+
+model Course {
+  id                    String                @id @default(cuid())
+  name                  String
+  code                  String                @unique
+  description           String?
+  credits               Int
+  semester              Int
+  branch                String?
+  
+  instructorId          String?
+  instructor            Faculty?              @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  attendance            Attendance[]
+  assignments           Assignment[]
+  enrollments           CourseEnrollment[]
+
+  @@index([branch])
+  @@index([semester])
+  @@index([instructorId])
+}
+
+model CourseEnrollment {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  courseId              String
+  course                Course                @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  enrolledAt            DateTime              @default(now())
+
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@index([courseId])
+}
+
+model Assignment {
+  id                    String                @id @default(cuid())
+  courseId              String
+  course                Course                @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  description           String?
+  dueDate               DateTime
+  totalPoints           Int
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  studentAssignments    StudentAssignment[]
+
+  @@index([courseId])
+  @@index([dueDate])
+}
+
+model StudentAssignment {
+  id                    String                @id @default(cuid())
+  studentId             String
+  student               Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  assignmentId          String
+  assignment            Assignment            @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  
+  submittedAt           DateTime?
+  score                 Int?
+  feedback              String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@unique([studentId, assignmentId])
+  @@index([studentId])
+  @@index([assignmentId])
+}
+
+// ============================================
+// AI & MENTORING
+// ============================================
+
+model AIConversation {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  context               String?               // AI context about the student
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  messages              AIMessage[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model AIMessage {
+  id                    String                @id @default(cuid())
+  conversationId        String
+  conversation          AIConversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  role                  String                // "user" or "assistant"
+  content               String                @db.LongText
+  metadata              String?               // JSON for additional context
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([conversationId])
+}
+
+// ============================================
+// CAREER: SKILL DEVELOPMENT
+// ============================================
+
+model Skill {
+  id                    String                @id @default(cuid())
+  name                  String                @unique
+  category              String                // "Programming", "Web Dev", "Data Science", etc.
+  description           String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  progressions          SkillProgression[]
+  careerSkills          CareerPathSkill[]
+
+  @@index([category])
+}
+
+model SkillProgression {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  skillId               String
+  skill                 Skill                 @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  
+  level                 Int                   @default(0) // 0: Beginner, 1: Intermediate, 2: Advanced
+  proficiency           Float                 @default(0) // 0-100%
+  hoursSpent           Int                   @default(0)
+  
+  lastUpdated           DateTime              @updatedAt
+
+  @@unique([userId, skillId])
+  @@index([userId])
+  @@index([skillId])
+}
+
+model Certification {
+  id                    String                @id @default(cuid())
+  name                  String
+  provider              String
+  credentialId          String?               @unique
+  credentialUrl         String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  userCertifications    UserCertification[]
+
+  @@index([provider])
+}
+
+model UserCertification {
+  id                    String                @id @default(cuid())
+  userId                String
+  certificationId       String
+  
+  status                CertificationStatus   @default(NOT_STARTED)
+  startedAt             DateTime?
+  completedAt           DateTime?
+  score                 Float?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@unique([userId, certificationId])
+  @@index([userId])
+}
+
+// ============================================
+// CAREER PATHS
+// ============================================
+
+model CareerPath {
+  id                    String                @id @default(cuid())
+  name                  String                @unique
+  description           String?
+  icon                  String?
+  
+  avgSalaryEntry        Float?
+  avgSalaryMid          Float?
+  avgSalarySenior       Float?
+  
+  demandTrend           Float?                // 0-100: popularity trend
+  marketGrowth          Float?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  skills                CareerPathSkill[]
+  learningResources     LearningResource[]
+
+  @@index([name])
+}
+
+model CareerPathSkill {
+  id                    String                @id @default(cuid())
+  careerPathId          String
+  careerPath            CareerPath            @relation(fields: [careerPathId], references: [id], onDelete: Cascade)
+  
+  skillId               String
+  skill                 Skill                 @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  
+  importance            Int                   @default(1) // 1-5: importance level
+
+  @@unique([careerPathId, skillId])
+  @@index([careerPathId])
+  @@index([skillId])
+}
+
+model LearningResource {
+  id                    String                @id @default(cuid())
+  careerPathId          String
+  careerPath            CareerPath            @relation(fields: [careerPathId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  description           String?
+  resourceUrl           String
+  resourceType          String                // "course", "book", "video", "project"
+  platform              String?               // "Coursera", "Udemy", etc.
+  difficulty            String?               // "Beginner", "Intermediate", "Advanced"
+  estimatedHours        Int?
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([careerPathId])
+}
+
+// ============================================
+// RESUME & ATS
+// ============================================
+
+model Resume {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation("UserResume", fields: [userId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  isPrimary             Boolean               @default(false)
+  atsScore              Float                 @default(0)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  versions              ResumeVersion[]
+
+  @@index([userId])
+}
+
+model ResumeVersion {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  resumeId              String?
+  
+  title                 String
+  content               String                @db.LongText // JSON content
+  atsScore              Float                 @default(0)
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([userId])
+}
+
+// ============================================
+// INTERNSHIP & JOB PORTAL
+// ============================================
+
+model JobPosting {
+  id                    String                @id @default(cuid())
+  recruiterId           String
+  recruiter             Recruiter             @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
+  
+  companyId             String
+  company               Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  description           String                @db.LongText
+  jobType               String                // "Full-time", "Internship", "Contract"
+  location              String
+  salaryMin             Float?
+  salaryMax             Float?
+  currency              String                @default("INR")
+  
+  requiredSkills        String                // JSON array
+  eligibilityCriteria   String?               // JSON
+  
+  isActive              Boolean               @default(true)
+  postedAt              DateTime              @default(now())
+  expiresAt             DateTime?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  applications          JobApplication[]
+
+  @@index([recruiterId])
+  @@index([companyId])
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+model JobApplication {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  jobPostingId          String
+  jobPosting            JobPosting            @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  
+  status                ApplicationStatus     @default(APPLIED)
+  resumeVersionId       String?
+  
+  appliedAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  interviews            InterviewSchedule[]
+
+  @@unique([userId, jobPostingId])
+  @@index([userId])
+  @@index([jobPostingId])
+  @@index([status])
+}
+
+model InterviewSchedule {
+  id                    String                @id @default(cuid())
+  applicationId         String
+  application           JobApplication        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type                  InterviewType
+  status                InterviewStatus       @default(SCHEDULED)
+  
+  scheduledAt           DateTime
+  endTime               DateTime?
+  meetingLink           String?
+  location              String?
+  notes                 String?
+  
+  aiRecommendations    String?               // JSON
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([applicationId])
+  @@index([userId])
+  @@index([scheduledAt])
+}
+
+// ============================================
+// COMPANIES
+// ============================================
+
+model Company {
+  id                    String                @id @default(cuid())
+  name                  String                @unique
+  description           String?               @db.LongText
+  website               String?
+  logo                  String?
+  
+  industry              String?
+  founding_year         Int?
+  companySize           String?
+  
+  avgPackage            Float?
+  avgInternshipPackage  Float?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  jobPostings           JobPosting[]
+  hiringStatistics      HiringStatistic[]
+  interviewQuestions    CompanyInterviewQuestion[]
+
+  @@index([name])
+}
+
+model HiringStatistic {
+  id                    String                @id @default(cuid())
+  companyId             String
+  company               Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  year                  Int
+  totalApplications     Int
+  totalSelected         Int
+  selectionRate         Float
+  avgRounds             Int
+  
+  createdAt             DateTime              @default(now())
+
+  @@unique([companyId, year])
+  @@index([companyId])
+}
+
+model CompanyInterviewQuestion {
+  id                    String                @id @default(cuid())
+  companyId             String
+  company               Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  question              String                @db.LongText
+  type                  InterviewType
+  difficulty            String?               // "Easy", "Medium", "Hard"
+  frequency             Int                   @default(0)
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([companyId])
+}
+
+// ============================================
+// CODING PRACTICE
+// ============================================
+
+model CodingProblem {
+  id                    String                @id @default(cuid())
+  title                 String
+  description           String                @db.LongText
+  difficulty            String                // "Easy", "Medium", "Hard"
+  category              String                // "Array", "String", "Tree", etc.
+  
+  templateCode          String?               @db.LongText
+  solutionCode          String?               @db.LongText
+  
+  timeLimit             Int                   // in ms
+  spaceLimit            Int?                  // in MB
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  attempts              CodingProblemAttempt[]
+  testCases             CodingTestCase[]
+
+  @@index([difficulty])
+  @@index([category])
+}
+
+model CodingProblemAttempt {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  problemId             String
+  problem               CodingProblem         @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  
+  code                  String                @db.LongText
+  language              String                // "Python", "Java", "C++", "JavaScript"
+  status                String                // "Accepted", "Wrong Answer", "Time Limit", etc.
+  executionTime         Int?                  // in ms
+  memoryUsed            Int?                  // in MB
+  
+  submittedAt           DateTime              @default(now())
+
+  @@index([userId])
+  @@index([problemId])
+  @@index([status])
+}
+
+model CodingTestCase {
+  id                    String                @id @default(cuid())
+  problemId             String
+  problem               CodingProblem         @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  
+  input                 String                @db.LongText
+  expectedOutput        String                @db.LongText
+  isVisible             Boolean               @default(true)
+
+  @@index([problemId])
+}
+
+// ============================================
+// COMMUNITY & FORUM
+// ============================================
+
+model ForumPosting {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type                  PostingType
+  title                 String
+  content               String                @db.LongText
+  tags                  String                // JSON array
+  
+  viewCount             Int                   @default(0)
+  upvotes               Int                   @default(0)
+  downvotes             Int                   @default(0)
+  
+  isResolved            Boolean               @default(false)
+  isPinned              Boolean               @default(false)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  comments              PostingComment[]
+  votes                 PostingVote[]
+
+  @@index([userId])
+  @@index([type])
+  @@index([tags])
+  @@index([createdAt])
+}
+
+model PostingComment {
+  id                    String                @id @default(cuid())
+  postingId             String
+  posting               ForumPosting          @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  content               String                @db.LongText
+  upvotes               Int                   @default(0)
+  downvotes             Int                   @default(0)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([postingId])
+  @@index([userId])
+}
+
+model PostingVote {
+  id                    String                @id @default(cuid())
+  postingId             String
+  posting               ForumPosting          @relation(fields: [postingId], references: [id], onDelete: Cascade)
+  
+  userId                String
+  type                  VoteType
+
+  @@unique([postingId, userId])
+  @@index([postingId])
+}
+
+// ============================================
+// EVENTS & HACKATHONS
+// ============================================
+
+model Event {
+  id                    String                @id @default(cuid())
+  title                 String
+  description           String                @db.LongText
+  type                  EventType
+  status                EventStatus           @default(DRAFT)
+  
+  startDate             DateTime
+  endDate               DateTime
+  location              String?
+  bannerImage           String?
+  
+  maxParticipants       Int?
+  currentParticipants   Int                   @default(0)
+  
+  creatorId             String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  registrations         EventRegistration[]
+  teams                 Team[]
+  certificates          EventCertificate[]
+
+  @@index([type])
+  @@index([status])
+  @@index([startDate])
+}
+
+model EventRegistration {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  eventId               String
+  event                 Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  registeredAt          DateTime              @default(now())
+
+  @@unique([userId, eventId])
+  @@index([userId])
+  @@index([eventId])
+}
+
+model Team {
+  id                    String                @id @default(cuid())
+  eventId               String
+  event                 Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  name                  String
+  description           String?
+  leaderName            String?
+  position              Int?                  // 1st, 2nd, 3rd, etc.
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([eventId])
+}
+
+model EventCertificate {
+  id                    String                @id @default(cuid())
+  eventId               String
+  event                 Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  participantName       String
+  certificateUrl        String
+  issueDate             DateTime              @default(now())
+
+  @@index([eventId])
+}
+
+// ============================================
+// CLUBS
+// ============================================
+
+model Club {
+  id                    String                @id @default(cuid())
+  name                  String                @unique
+  description           String?               @db.LongText
+  icon                  String?
+  banner                String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  members               ClubMembership[]
+  announcements         ClubAnnouncement[]
+
+  @@index([name])
+}
+
+model ClubMembership {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  clubId                String
+  club                  Club                  @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  
+  role                  String                @default("member") // "admin", "moderator", "member"
+  joinedAt              DateTime              @default(now())
+
+  @@unique([userId, clubId])
+  @@index([userId])
+  @@index([clubId])
+}
+
+model ClubAnnouncement {
+  id                    String                @id @default(cuid())
+  clubId                String
+  club                  Club                  @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  content               String                @db.LongText
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([clubId])
+}
+
+// ============================================
+// FACULTY
+// ============================================
+
+model Faculty {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  employeeId            String?               @unique
+  department            String?
+  office                String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  courses               Course[]
+
+  @@index([userId])
+  @@index([department])
+}
+
+// ============================================
+// PLACEMENT
+// ============================================
+
+model PlacementOfficer {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  employeeId            String?               @unique
+  department            String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([userId])
+}
+
+// ============================================
+// ALUMNI
+// ============================================
+
+model Alumni {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  graduationYear        Int
+  currentCompany        String?
+  currentPosition       String?
+  currentSalary         Float?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([userId])
+  @@index([graduationYear])
+}
+
+// ============================================
+// RECRUITER
+// ============================================
+
+model Recruiter {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  company               String
+  designation           String?
+  phone                 String?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  // Relations
+  jobPostings           JobPosting[]
+
+  @@index([userId])
+  @@index([company])
+}
+
+// ============================================
+// CLUB ADMIN
+// ============================================
+
+model ClubAdmin {
+  id                    String                @id @default(cuid())
+  userId                String                @unique
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([userId])
+}
+
+// ============================================
+// NOTIFICATIONS
+// ============================================
+
+model Notification {
+  id                    String                @id @default(cuid())
+  userId                String
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  message               String                @db.LongText
+  type                  String                // "INFO", "WARNING", "ERROR", "SUCCESS"
+  actionUrl             String?
+  
+  isRead                Boolean               @default(false)
+  readAt                DateTime?
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+// ============================================
+// SYSTEM LOGS
+// ============================================
+
+model AuditLog {
+  id                    String                @id @default(cuid())
+  userId                String?
+  action                String
+  module                String
+  description           String?
+  ipAddress             String?
+  userAgent             String?
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([module])
+  @@index([createdAt])
+}
